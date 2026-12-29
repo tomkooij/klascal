@@ -223,6 +223,7 @@ function fillTeacherSelect() {
   select.value = selectedUser;
 }
 function selectUser(code, name) {
+  if (code == localStorage.getItem("userCode")) code = name = "";
   selectedUser = code;
   selectedUserName = name;
   fillTeacherSelect();
@@ -238,6 +239,8 @@ document.getElementById("ownSchedule").addEventListener("click", () => {
 
 // Namen van leerlingen blijven alleen in het geheugen en worden niet opgeslagen
 let searchableUsers;
+let loadingUsers = false;
+let enterPending = false;
 async function fetchStudents() {
   const schoolYear = Number(localStorage.getItem("schoolInSchoolYear"));
   // Niet elke school laat voornamen zien
@@ -264,11 +267,15 @@ async function loadSearchableUsers() {
       type: "Leerling",
     }))
     .filter((s) => s.name);
-  const teachers = Object.entries(
-    JSON.parse(localStorage.getItem("teachers") || "{}")
-  ).map(([code, name]) => ({ code, name, type: "Docent" }));
-  return [...teachers, ...students]
-    .filter((u) => u.code != localStorage.getItem("userCode"))
+  return toSearchable([...storedTeachers(), ...students]);
+}
+function storedTeachers() {
+  return Object.entries(JSON.parse(localStorage.getItem("teachers") || "{}")).map(
+    ([code, name]) => ({ code, name, type: "Docent" })
+  );
+}
+function toSearchable(users) {
+  return users
     .map((u) => ({ ...u, key: searchKey(`${u.name} ${u.code}`) }))
     .sort((a, b) => a.name.localeCompare(b.name, "nl"));
 }
@@ -286,19 +293,27 @@ function renderSearchResults() {
     document.querySelector("#searchUsers input").value.trim()
   );
   list.replaceChildren();
-  if (!searchableUsers) return;
-  if (!searchableUsers.length) {
+  // Tijdens het laden kun je al zoeken in de opgeslagen docentenlijst
+  const users = searchableUsers || toSearchable(storedTeachers());
+  let status = "";
+  if (loadingUsers) status = "Gebruikers laden...";
+  else if (!searchableUsers)
+    status =
+      "Niet alle gebruikers konden worden geladen. Probeer het later opnieuw.";
+  if (searchableUsers && !users.length) {
     message.textContent = "Je school staat het zoeken van roosters niet toe.";
     return;
   }
   if (query.length < 2) {
-    message.textContent = searchableUsers.some((u) => u.type == "Leerling")
-      ? "Zoek op naam of code van een leerling of docent."
-      : "Je kunt alleen docenten zoeken, op naam of code.";
+    message.textContent =
+      status ||
+      (users.some((u) => u.type == "Leerling")
+        ? "Zoek op naam of code van een leerling of docent."
+        : "Je kunt alleen docenten zoeken, op naam of code.");
     return;
   }
   const words = query.split(/\s+/);
-  const found = searchableUsers.filter((u) =>
+  const found = users.filter((u) =>
     words.every((word) => u.key.includes(word))
   );
   // Eerst een exacte code, dan namen die met de zoekterm beginnen
@@ -308,16 +323,19 @@ function renderSearchResults() {
   };
   found.sort((a, b) => rank(a) - rank(b));
   const max = 50;
-  message.textContent = !found.length
-    ? "Niemand gevonden."
-    : found.length > max
-      ? `Eerste ${max} van ${found.length} resultaten. Typ meer om te verfijnen.`
-      : "";
+  message.textContent =
+    status ||
+    (!found.length
+      ? "Niemand gevonden."
+      : found.length > max
+        ? `Eerste ${max} van ${found.length} resultaten. Typ meer om te verfijnen.`
+        : "");
   list.append(
     ...found.slice(0, max).map((u) => {
       const button = document.createElement("button");
       const name = document.createElement("span");
       const type = document.createElement("small");
+      button.exactCode = searchKey(u.code) == query;
       name.textContent = `${u.name} (${u.code})`;
       type.textContent = u.type;
       button.append(name, type);
@@ -329,33 +347,64 @@ function renderSearchResults() {
     })
   );
 }
-document.getElementById("searchBtn").addEventListener("click", async () => {
+async function openSearch(text) {
   const input = document.querySelector("#searchUsers input");
-  const message = document.querySelector("#searchUsers .message");
-  input.value = "";
+  const loadUsers = !searchableUsers && !loadingUsers;
+  if (loadUsers) loadingUsers = true;
+  enterPending = false;
+  input.value = text;
   document.getElementById("searchUsers").showModal();
   input.focus();
   renderSearchResults();
-  if (searchableUsers) return;
-  message.textContent = "Gebruikers laden...";
+  if (!loadUsers) return;
   try {
     searchableUsers = await loadSearchableUsers();
-    renderSearchResults();
   } catch (error) {
     console.error(error);
-    message.textContent =
-      "De gebruikers konden niet worden geladen. Probeer het later opnieuw.";
   }
+  loadingUsers = false;
+  renderSearchResults();
+  if (enterPending) chooseFirstResult();
+}
+function chooseFirstResult() {
+  const first = document.querySelector("#searchUsers .results button");
+  // Wacht op de volledige lijst, tenzij de code precies klopt
+  enterPending = loadingUsers && !first?.exactCode;
+  if (!enterPending) first?.click();
+}
+document.getElementById("searchBtn").addEventListener("click", () => {
+  openSearch("");
+});
+document.querySelector("#searchUsers input").addEventListener("input", () => {
+  enterPending = false;
+  renderSearchResults();
 });
 document
   .querySelector("#searchUsers input")
-  .addEventListener("input", renderSearchResults);
-document
-  .querySelector("#searchUsers input")
   .addEventListener("keydown", (e) => {
-    if (e.key == "Enter")
-      document.querySelector("#searchUsers .results button")?.click();
+    if (e.key != "Enter") return;
+    // Anders drukt Enter na het sluiten ook op de knop die weer focus krijgt
+    e.preventDefault();
+    chooseFirstResult();
   });
+document.getElementById("searchUsers").addEventListener("close", () => {
+  enterPending = false;
+});
+// Direct typen op de pagina opent het zoekscherm, bijvoorbeeld een code en Enter
+window.addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey || !/^[\p{L}\p{N}]$/u.test(e.key)) return;
+  if (document.getElementById("scheduleChooser").hidden) return;
+  if ([...dialogs].some((dialog) => dialog.open)) return;
+  if (e.target.closest?.("input, textarea")) return;
+  // In een uitgeklapte docentenlijst springt typen naar een naam
+  if (
+    CSS.supports("selector(:open)") &&
+    document.getElementById("teacherSelect").matches(":open")
+  )
+    return;
+  e.preventDefault();
+  openSearch(e.key);
+});
 fillTeacherSelect();
 if (userType == "teacher") updateTeachers();
 const inputs = document.querySelectorAll("input");
