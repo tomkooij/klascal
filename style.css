@@ -816,6 +816,50 @@ select {
   max-width: 100%;
   background-color: var(--primary-foreground);
 }
+#teacherSelect {
+  background-color: var(--primary-accent);
+  color: var(--accent-text);
+  border: 0;
+  border-radius: 4rem;
+  padding: 0.6rem 0.8rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  min-width: 0;
+  max-width: 16rem;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+#teacherSelect:focus-visible {
+  outline: 2px solid var(--primary-light);
+}
+#teacherSelect option {
+  background-color: var(--primary-background);
+  color: var(--accent-text);
+}
+.otherTeacher #teacherSelect {
+  background-color: var(--primary-light);
+  color: var(--primary-dark);
+}
+/* Eigen afspraken horen alleen bij het eigen rooster */
+.otherTeacher #addCustomAppointment {
+  display: none !important;
+}
+@media (max-width: 650px) {
+  /* Geen plaats naast de andere knoppen, dus op een eigen regel */
+  #field:has(#teacherSelect:not([hidden])) {
+    flex-wrap: wrap;
+  }
+  #teacherSelect {
+    order: 1;
+    flex: 1 0 100%;
+    max-width: none;
+  }
+}
+@media (max-width: 420px) {
+  #field:has(#teacherSelect:not([hidden])) {
+    gap: 0.5rem 0.1rem;
+  }
+}
 dialog .submenu strong.date:first-of-type {
   margin-top: 0;
 }
@@ -833,6 +877,7 @@ dialog .submenu strong.date:first-of-type {
   #dayBtn,
   #weekBtn,
   #ltr,
+  body:not(.otherTeacher) #teacherSelect,
   #side,
   #previousDay,
   #nextDay,

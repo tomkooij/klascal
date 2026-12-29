@@ -13,6 +13,9 @@ let schoolName = localStorage.getItem("schoolName");
 let authorizationCode = localStorage.getItem("authorizationCode");
 let accessToken = localStorage.getItem("access_token");
 let userType = localStorage.getItem("userType");
+// Code van de collega waarvan het rooster getoond wordt, leeg is het eigen rooster
+let selectedTeacher = "";
+let selectedTeacherStartTime;
 let lastLessonEndMin;
 let day = 0;
 const timeline = document.createElement("div");
@@ -106,11 +109,13 @@ async function userInfo() {
   } else if (!data.response.data[0]) {
     console.error(data);
     errorMessage(data.response.message);
-  } else {
-    schoolInSchoolYears(data.response.data[0].schoolInSchoolYears);
   }
   localStorage.setItem("userType", userType1);
   userType = localStorage.getItem("userType");
+  if (data.response.data[0]) {
+    localStorage.setItem("userCode", data.response.data[0].code);
+    schoolInSchoolYears(data.response.data[0].schoolInSchoolYears);
+  }
   fetchSchedule();
 }
 async function schoolInSchoolYears(years) {
@@ -137,8 +142,10 @@ async function schoolInSchoolYears(years) {
 async function fetchTeachers() {
   const schoolYear = Number(localStorage.getItem("schoolInSchoolYear"));
   let teacherTranslations = {};
+  // Docenten mogen niet zoeken op archived
+  const archived = userType == "teacher" ? "" : "archived=false&";
   return fetch(
-    `https://${schoolName}.zportal.nl/api/users?archived=false&schoolInSchoolYear=${schoolYear}&fields=code%2ClastName%2Cprefix&isEmployee=true`,
+    `https://${schoolName}.zportal.nl/api/users?${archived}schoolInSchoolYear=${schoolYear}&fields=code%2ClastName%2Cprefix&isEmployee=true`,
     {
       headers: {
         Authorization: `Bearer ${accessToken}`,
@@ -168,8 +175,51 @@ async function fetchTeachers() {
         teacherTranslations[teacher.code] = fullName;
       });
       localStorage.setItem("teachers", JSON.stringify(teacherTranslations));
+      localStorage.setItem("teachersUpdated", Date.now());
+      fillTeacherSelect();
     });
 }
+// Haalt de docentenlijst op voor docenten die al gekoppeld zijn, hooguit eens per week
+async function updateTeachers() {
+  const age = Date.now() - Number(localStorage.getItem("teachersUpdated"));
+  if (!accessToken || userType != "teacher" || age < 7 * 86400000) return;
+  const response = await fetch(
+    `https://${schoolName}.zportal.nl/api/users/~me?fields=code,schoolInSchoolYears`,
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+  if (!response.ok) return;
+  const user = (await response.json()).response.data[0];
+  localStorage.setItem("userCode", user.code);
+  await schoolInSchoolYears(user.schoolInSchoolYears);
+}
+function fillTeacherSelect() {
+  const select = document.getElementById("teacherSelect");
+  const teachers = JSON.parse(localStorage.getItem("teachers") || "{}");
+  // Sorteer op achternaam, dus zonder voorletter en tussenvoegsels
+  const sortName = (name) =>
+    name
+      .trim()
+      .replace(/^[A-Z]\.\s*/, "")
+      .replace(/^((van|von|de|den|der|het|'t|ten|ter|te|le|la|el)\s+)+/i, "");
+  const options = Object.entries(teachers)
+    .filter(([code]) => code != localStorage.getItem("userCode"))
+    .sort(([, a], [, b]) => sortName(a).localeCompare(sortName(b), "nl"))
+    .map(([code, name]) => new Option(`${name} (${code})`, code));
+  select.replaceChildren(new Option("Mijn rooster", ""), ...options);
+  select.value = selectedTeacher;
+  select.hidden = userType != "teacher" || !options.length;
+}
+function selectTeacher(code) {
+  selectedTeacher = code;
+  document.getElementById("teacherSelect").value = code;
+  document.body.classList.toggle("otherTeacher", code != "");
+  fetchSchedule(window.year, window.week);
+}
+document.getElementById("teacherSelect").addEventListener("change", (e) => {
+  selectTeacher(e.target.value);
+});
+fillTeacherSelect();
+updateTeachers();
 const inputs = document.querySelectorAll("input");
 inputs.forEach((input) => {
   if (localStorage.getItem(input.id)) {
@@ -500,6 +550,33 @@ function getYearWeekFromDate(dateStr) {
     week: d.getWeek(),
   };
 }
+function getStartTime() {
+  return (
+    (selectedTeacher && selectedTeacherStartTime) ||
+    localStorage.getItem("startTime") ||
+    "08:15"
+  );
+}
+// Docenten mogen het liverooster van een collega niet opvragen, de afspraken wel
+async function fetchTeacherAppointments(teacher, monday) {
+  const end = new Date(monday);
+  end.setDate(end.getDate() + 7);
+  const response = await fetch(
+    `https://${schoolName}.zportal.nl/api/appointments?user=${encodeURIComponent(
+      teacher
+    )}&valid=true&start=${monday.getTime() / 1000}&end=${
+      end.getTime() / 1000
+    }&fields=appointmentInstance,start,end,startTimeSlot,endTimeSlot,subjects,groups,locations,teachers,cancelled,type,changeDescription,schedulerRemark,content,creator`,
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.response?.message);
+  return data.response.data.map((a) => ({
+    ...a,
+    appointmentType: a.type,
+    actions: [],
+  }));
+}
 async function fetchSchedule(year, week, isFirstLoad) {
   week = Number(week);
   if (!year || !week) {
@@ -519,20 +596,41 @@ async function fetchSchedule(year, week, isFirstLoad) {
     fetchToken();
     return;
   }
-  const response = await fetch(
-    `https://${schoolName}.zportal.nl/api/liveschedule?${userType}=~me&week=${year}${week}&fields=week,user,appointments,replacements,status`,
-    { headers: { Authorization: `Bearer ${accessToken}` } }
-  );
-  const data = await response.json();
-  const appointments = data.response.data[0].appointments;
+  const teacher = selectedTeacher;
+  // Er is intussen een andere docent of week gekozen, dus dit antwoord is verouderd
+  const isOutdated = () =>
+    teacher !== selectedTeacher ||
+    year !== window.year ||
+    Number(week) !== window.week;
+  let response, data, appointments;
+  if (teacher) {
+    try {
+      appointments = await fetchTeacherAppointments(teacher, monday);
+    } catch (error) {
+      if (isOutdated()) return;
+      errorMessage(
+        `Het rooster van ${teacher} kon niet worden opgehaald. ${error.message}`
+      );
+      selectTeacher("");
+      return;
+    }
+  } else {
+    response = await fetch(
+      `https://${schoolName}.zportal.nl/api/liveschedule?${userType}=~me&week=${year}${week}&fields=week,user,appointments,replacements,status`,
+      { headers: { Authorization: `Bearer ${accessToken}` } }
+    );
+    data = await response.json();
+    appointments = data.response.data[0].appointments;
+  }
+  if (isOutdated()) return;
   const schedule = document.getElementById("schedule");
   schedule.innerHTML = "";
   const grouped = {};
 
   // Aangepaste afspraken
-  const customData = JSON.parse(
-    localStorage.getItem("customAppointments") || "[]"
-  );
+  const customData = teacher
+    ? []
+    : JSON.parse(localStorage.getItem("customAppointments") || "[]");
   customData.forEach((item) => {
     const { year, week } = getYearWeekFromDate(item.date);
     if (year !== window.year || week !== window.week) return;
@@ -584,6 +682,14 @@ async function fetchSchedule(year, week, isFirstLoad) {
     Number.parseInt(time.split(":")[0]) * 60 +
     Number.parseInt(time.split(":")[1]);
 
+  if (teacher) {
+    // Een vroege les van een collega mag de eigen ingestelde begintijd niet wijzigen
+    selectedTeacherStartTime = [
+      localStorage.getItem("startTime") || "08:15",
+      ...appointments.map((a) => fmt(a.start, "noRegex")),
+    ].reduce((a, b) => (hoursToMinutes(b) < hoursToMinutes(a) ? b : a));
+  }
+
   for (const [dateFull, { date, items }] of Object.entries(grouped)) {
     const dayDiv = document.createElement("div");
     dayDiv.classList.add("day");
@@ -621,18 +727,17 @@ async function fetchSchedule(year, week, isFirstLoad) {
             end = fmt(a.end);
           const startMin = hoursToMinutes(start);
           const endMin = hoursToMinutes(end);
-          let startTime = hoursToMinutes(
-            localStorage.getItem("startTime") || "08:15"
-          );
+          let startTime = hoursToMinutes(getStartTime());
           a.teachers.sort();
           if (firstLesson) {
             if (!lastLessonEndMin || startMin - lastLessonEndMin < 0) {
-              if (startMin < startTime || !localStorage.getItem("startTime")) {
+              if (
+                !teacher &&
+                (startMin < startTime || !localStorage.getItem("startTime"))
+              ) {
                 localStorage.setItem("startTime", fmt(a.start, "noRegex"));
               }
-              startTime = hoursToMinutes(
-                localStorage.getItem("startTime") || "08:15"
-              );
+              startTime = hoursToMinutes(getStartTime());
               lastLessonEndMin = startTime;
             }
             sectionBeginning = "<section>";
@@ -773,7 +878,7 @@ async function fetchSchedule(year, week, isFirstLoad) {
       const [icon, label] = holidays[month];
       schedule.innerHTML = `<h2 class="date"><span class="icon">${icon}</span>${label}</h2>`;
     }
-  } else if (!response.ok) {
+  } else if (response && !response.ok) {
     errorMessage(data.response.message);
   }
 
@@ -785,9 +890,7 @@ async function fetchSchedule(year, week, isFirstLoad) {
       .scrollTo({ left: window.innerWidth * day, behavior: "instant" });
   }
   const startMin = hoursToMinutes(new Date().toLocaleTimeString());
-  const startTime = hoursToMinutes(
-    localStorage.getItem("startTime") || "08:15"
-  );
+  const startTime = hoursToMinutes(getStartTime());
   let marginTop = ((startMin - startTime) * 1.1) / 16;
   timeline.style = `--top: ${marginTop}rem`;
   document.getElementById("schedule").appendChild(timeline);
@@ -979,6 +1082,9 @@ window.addEventListener("keydown", (event) => {
   // Prevent switching when in dialog
   const dialogOpen = [...dialogs].some((dialog) => dialog.open);
   if (dialogOpen) return;
+  // Pijltjes links/rechts wisselen de dag, ook als de docentkeuze nog focus heeft
+  if (event.target.id == "teacherSelect" && /Left|Right/.test(event.key))
+    event.preventDefault();
   switch (event.key) {
     case "ArrowLeft":
       switchDay("prev");
@@ -1187,10 +1293,10 @@ async function showLessonInfo(lessonHTML, lesson) {
     warningSymbol + teacherDiv + groupsDiv + onlinePill;
   const url = `https://${schoolName}.zportal.nl/api/appointments?appointmentInstance=${
     lesson.appointmentInstance
-  }&user=~me&valid=true&start=${lesson.start}&end=${
+  }&user=${encodeURIComponent(selectedTeacher || "~me")}&valid=true&start=${lesson.start}&end=${
     lesson.end
   }&fields=created,modified,lastModified${
-    userType == "teacher" ? `,students` : ""
+    userType == "teacher" && !selectedTeacher ? `,students` : ""
   }`;
   const response = await fetch(url, {
     headers: {
