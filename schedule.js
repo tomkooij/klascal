@@ -1012,7 +1012,7 @@ async function fetchSchedule(year, week, isFirstLoad) {
           } else if (a.cancelled == true) {
             cancelled = "cancelled";
           }
-          const subjAbbrev = a.subjects;
+          let subjAbbrev = a.subjects;
           if (localStorage.getItem("volVaknaam") === "true") {
             const fullSubjectNames = JSON.parse(
               localStorage.getItem("subjects")
@@ -1037,6 +1037,9 @@ async function fetchSchedule(year, week, isFirstLoad) {
               ); //groups[index] instead of group is necessary to actually change the value of group
             }
           });
+          const clusterTitle = showsClusters(a, user);
+          let title = a.subjects;
+          if (clusterTitle) title = subjAbbrev = a.groups.join(", ");
           a.locations.forEach((loc, index) => {
             if (loc.startsWith(localStorage.getItem("prefix-location"))) {
               a.locations[index] = loc.slice(
@@ -1064,16 +1067,16 @@ async function fetchSchedule(year, week, isFirstLoad) {
           }" class="innerSpan"
           commandfor="info" command="show-modal" onclick='showLessonInfo(this, ${JSON.stringify(
             a
-          )})'><strong class="subject">${
-            a.subjects
-          }</strong><strong class="subjAbbrev">${subjAbbrev}</strong><strong class="lesuur">${
+          )})'><strong class="subject">${title}</strong><strong class="subjAbbrev">${subjAbbrev}</strong><strong class="lesuur">${
             a.startTimeSlot
           }</strong><hr style="height: 0;"><p class="lestijden" style="margin-right: 6px">${start}<span class="longExtraExtra">-${end}</span></p><p>${
             a.locations
           }<span class="teachersAndGroups">${
             a.teachers.length != 0 ? ` (${a.teachers.join(", ")})` : ""
           }<span class="groups">${
-            localStorage.getItem("klas") == "true" ? ` ${a.groups}` : ""
+            localStorage.getItem("klas") == "true" && !clusterTitle
+              ? ` ${a.groups}`
+              : ""
           }</span></span></p></button><span class="warning" style="${warningStyles}">${warningSymbol}</span></div>`;
         })
         .join("")}</section>`;
@@ -1463,6 +1466,16 @@ async function startScanner() {
 if (!("BarcodeDetector" in window)) {
   document.querySelector(".scanBtn").remove();
 }
+// Docenten zien bij hun eigen lessen en die van collega's het cluster in plaats van het vak.
+// In het rooster van een leerling blijft het vak staan, want "3a" zegt daar niets over de les.
+function showsClusters(lesson, user) {
+  return (
+    userType == "teacher" &&
+    lesson.appointmentType != "custom" &&
+    lesson.groups.length != 0 &&
+    (!user || storedTeachers().some((teacher) => teacher.code == user))
+  );
+}
 async function showLessonInfo(lessonHTML, lesson) {
   const original = document.getElementById(lesson.appointmentInstance);
   original.classList.add("clicked");
@@ -1471,6 +1484,11 @@ async function showLessonInfo(lessonHTML, lesson) {
   const clone = document.getElementById(lessonHTML.id + "div").cloneNode(true);
   document.querySelector("#info #content").appendChild(clone);
   document.querySelector("#info .innerSpan").setAttribute("tabindex", "-1");
+  if (showsClusters(lesson, selectedUser) && lesson.subjects.length != 0) {
+    // Het cluster staat al bij de lesinfo, dus hier het vak tonen
+    clone.querySelector(".subject").textContent = lesson.subjects;
+    clone.querySelector(".subjAbbrev").textContent = lesson.subjects;
+  }
   if (!lesson.expectedStudentCount) {
     lesson.expectedStudentCount = "";
   } else {
