@@ -816,18 +816,48 @@ select {
   max-width: 100%;
   background-color: var(--primary-foreground);
 }
-#teacherSelect {
+#scheduleChooser:not([hidden]) {
+  display: flex;
+  gap: 0.2rem;
+  min-width: 0;
+}
+#teacherSelect,
+#ownSchedule,
+#searchBtn {
   background-color: var(--primary-accent);
   color: var(--accent-text);
   border: 0;
-  border-radius: 4rem;
+  border-radius: 1.5rem 0.6rem 0.6rem 1.5rem;
   padding: 0.6rem 0.8rem;
   font-size: 0.875rem;
   font-weight: 500;
+  cursor: pointer;
+}
+#teacherSelect {
   min-width: 0;
   max-width: 16rem;
   text-overflow: ellipsis;
-  cursor: pointer;
+}
+#ownSchedule {
+  white-space: nowrap;
+}
+#searchBtn {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+  max-width: 16rem;
+  border-radius: 0.6rem 1.5rem 1.5rem 0.6rem;
+}
+#searchBtn .icon {
+  color: inherit;
+  font-size: 20px;
+  line-height: 1;
+}
+#searchBtn .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 #teacherSelect:focus-visible {
   outline: 2px solid var(--primary-light);
@@ -836,27 +866,64 @@ select {
   background-color: var(--primary-background);
   color: var(--accent-text);
 }
-.otherTeacher #teacherSelect {
+.otherUser #teacherSelect,
+.otherUser #ownSchedule:not([hidden]) + #searchBtn,
+body:not(.otherUser) #ownSchedule {
   background-color: var(--primary-light);
   color: var(--primary-dark);
 }
+#searchUsers .message {
+  padding: 0 12px;
+  color: var(--accent-text-light);
+}
+#searchUsers .results {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px 0;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+#searchUsers .results button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 0.6rem;
+  padding: 0.7rem;
+  text-align: left;
+  font-size: 1rem;
+  color: inherit;
+  background-color: var(--primary-foreground);
+}
+#searchUsers .results button:hover,
+#searchUsers .results button:focus-visible {
+  outline: 2px solid var(--primary-light);
+  outline-offset: -2px;
+}
 /* Eigen afspraken horen alleen bij het eigen rooster */
-.otherTeacher #addCustomAppointment {
+.otherUser #addCustomAppointment {
   display: none !important;
 }
-@media (max-width: 650px) {
+@media (max-width: 700px) {
   /* Geen plaats naast de andere knoppen, dus op een eigen regel */
-  #field:has(#teacherSelect:not([hidden])) {
+  #field:has(#scheduleChooser:not([hidden])) {
     flex-wrap: wrap;
   }
-  #teacherSelect {
+  #scheduleChooser {
     order: 1;
     flex: 1 0 100%;
+  }
+  #teacherSelect,
+  #ownSchedule:not([hidden]) + #searchBtn {
+    flex: 1;
     max-width: none;
   }
 }
 @media (max-width: 420px) {
-  #field:has(#teacherSelect:not([hidden])) {
+  #field:has(#scheduleChooser:not([hidden])) {
     gap: 0.5rem 0.1rem;
   }
 }
@@ -877,7 +944,10 @@ dialog .submenu strong.date:first-of-type {
   #dayBtn,
   #weekBtn,
   #ltr,
-  body:not(.otherTeacher) #teacherSelect,
+  body:not(.otherUser) #teacherSelect,
+  .otherUser #ownSchedule,
+  #ownSchedule[hidden] + #searchBtn,
+  body:not(.otherUser) #searchBtn,
   #side,
   #previousDay,
   #nextDay,
@@ -1302,6 +1372,10 @@ dialog.right #content {
   #field {
     width: calc(100vw - 8px);
     padding: 4px;
+  }
+  #scheduleChooser {
+    flex-basis: calc(100% - 8px);
+    margin-right: 8px;
   }
 }
 @media (max-width: 346px) {
