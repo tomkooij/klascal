@@ -390,20 +390,58 @@ document
 document.getElementById("searchUsers").addEventListener("close", () => {
   enterPending = false;
 });
-// Direct typen op de pagina opent het zoekscherm, bijvoorbeeld een code en Enter
+// Typ op de pagina een docentcode en Enter om dat rooster te openen.
+// Bestaat de code niet, dan opent het zoekscherm met de getypte tekst
+let typedCode = "";
+let typedCodeTimer;
+function setTypedCode(text) {
+  typedCode = text;
+  clearTimeout(typedCodeTimer);
+  // Na een korte pauze laat het zoekscherm zien wat er getypt is
+  if (text) typedCodeTimer = setTimeout(searchTypedCode, 1000);
+}
+function searchTypedCode() {
+  const text = typedCode;
+  setTypedCode("");
+  if (![...dialogs].some((dialog) => dialog.open)) openSearch(text);
+}
 window.addEventListener("keydown", (e) => {
-  if (e.ctrlKey || e.metaKey || e.altKey || !/^[\p{L}\p{N}]$/u.test(e.key)) return;
-  if (document.getElementById("scheduleChooser").hidden) return;
-  if ([...dialogs].some((dialog) => dialog.open)) return;
-  if (e.target.closest?.("input, textarea")) return;
-  // In een uitgeklapte docentenlijst springt typen naar een naam
+  if (["Shift", "CapsLock"].includes(e.key)) return;
   if (
-    CSS.supports("selector(:open)") &&
-    document.getElementById("teacherSelect").matches(":open")
-  )
+    e.ctrlKey ||
+    e.metaKey ||
+    e.altKey ||
+    document.getElementById("scheduleChooser").hidden ||
+    [...dialogs].some((dialog) => dialog.open) ||
+    e.target.closest?.("input, textarea") ||
+    // In een uitgeklapte docentenlijst springt typen naar een naam
+    (CSS.supports("selector(:open)") &&
+      document.getElementById("teacherSelect").matches(":open"))
+  ) {
+    setTypedCode("");
     return;
-  e.preventDefault();
-  openSearch(e.key);
+  }
+  if (/^[\p{L}\p{N}]$/u.test(e.key)) {
+    e.preventDefault();
+    setTypedCode(typedCode + e.key);
+    const query = searchKey(typedCode);
+    if (!storedTeachers().some((t) => searchKey(t.code).startsWith(query)))
+      searchTypedCode();
+  } else if (typedCode && e.key == "Enter") {
+    e.preventDefault();
+    const query = searchKey(typedCode);
+    const teacher = storedTeachers().find((t) => searchKey(t.code) == query);
+    if (teacher) {
+      setTypedCode("");
+      selectUser(teacher.code, `${teacher.name} (${teacher.code})`);
+    } else {
+      searchTypedCode();
+    }
+  } else if (typedCode && e.key == "Backspace") {
+    setTypedCode(typedCode.slice(0, -1));
+  } else {
+    setTypedCode("");
+  }
 });
 fillTeacherSelect();
 if (userType == "teacher") updateTeachers();
