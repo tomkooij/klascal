@@ -906,10 +906,28 @@ body:not(.otherUser) #ownSchedule {
   outline: 2px solid var(--primary-light);
   outline-offset: -2px;
 }
-.studentsBtn {
+.studentsBtn,
+.teacherPills button {
   border: 0;
   align-items: center;
   font-family: inherit;
+  text-align: left;
+}
+.teacherPills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.teacherPills .pill {
+  flex-wrap: nowrap;
+}
+.teacherPills #icon.arrow {
+  font-size: 12px;
+}
+.studentsBtn:hover,
+.teacherPills button:hover {
+  outline: 2px solid var(--primary-light);
+  outline-offset: -2px;
 }
 .studentsBtn .arrow {
   transition: rotate 0.1s ease-in-out;

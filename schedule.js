@@ -1490,6 +1490,39 @@ function isTeacherSchedule(user) {
     (!user || storedTeachers().some((teacher) => teacher.code == user))
   );
 }
+// Docenten van een les, met een knop naar het rooster van elke bekende docent
+function createTeachersDiv(teachers) {
+  const known = storedTeachers();
+  const shownUser = selectedUser || localStorage.getItem("userCode");
+  const div = document.createElement("div");
+  div.className = "teacherPills";
+  for (const code of teachers) {
+    // Met "Hoofdletters afkortingen" staat de code hier in hoofdletters
+    const teacher = known.find(
+      (t) => t.code.toLowerCase() == code.toLowerCase()
+    );
+    const clickable = teacher && teacher.code != shownUser;
+    const pill = document.createElement(clickable ? "button" : "span");
+    pill.className = "pill";
+    pill.innerHTML = `<span id="icon">supervisor_account</span> <span class="name"></span>`;
+    pill.querySelector(".name").textContent = teacher
+      ? `${teacher.name} (${code})`
+      : code;
+    if (clickable) {
+      pill.dataset.teacher = teacher.code;
+      pill.innerHTML += ` <span id="icon" class="arrow">arrow_forward_ios</span>`;
+    }
+    div.append(pill);
+  }
+  return div;
+}
+document.querySelector("#info #content").addEventListener("click", (e) => {
+  const code = e.target.closest("[data-teacher]")?.dataset.teacher;
+  const teacher = code && storedTeachers().find((t) => t.code == code);
+  if (!teacher) return;
+  document.getElementById("info").close();
+  selectUser(code, `${teacher.name} (${code})`);
+});
 // Knop met het aantal leerlingen, die uitklapt naar een lijst met klikbare namen
 function createStudentsDiv(codes) {
   const div = document.createElement("div");
@@ -1583,19 +1616,13 @@ async function showLessonInfo(lessonHTML, lesson) {
   let warningSymbol = warning
     ? `<div><p class="change">${warning}</p></div>`
     : "";
-  let fullTeacherNames = JSON.parse(localStorage.getItem("teachers"));
-  if (JSON.parse(localStorage.getItem("teachers"))) {
-    fullTeacherNames = lesson.teachers.map((teacher) =>
-      fullTeacherNames[teacher]
-        ? `${fullTeacherNames[teacher]} (${teacher})`
-        : teacher
-    );
+  let teacherDiv = "";
+  if (localStorage.getItem("teachers")) {
+    if (lesson.teachers.length)
+      teacherDiv = createTeachersDiv(lesson.teachers).outerHTML;
   } else if (userType == "student") {
     userInfo();
   }
-  const teacherDiv = fullTeacherNames
-    ? `<div><span class="pill"><span id="icon">supervisor_account</span> ${fullTeacherNames.join(", ")}</span></div>`
-    : "";
   const groupsDiv =
     lesson.groups.length != 0
       ? `<div class="moreInfo"><span class="pill"><span id="icon">group</span> ${lesson.expectedStudentCount}<span>${lesson.groups.join(", ")}</span></span></div>`
