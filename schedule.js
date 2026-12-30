@@ -239,6 +239,7 @@ document.getElementById("ownSchedule").addEventListener("click", () => {
 
 // Namen van leerlingen blijven alleen in het geheugen en worden niet opgeslagen
 let searchableUsers;
+let usersRequest;
 let loadingUsers = false;
 let enterPending = false;
 async function fetchStudents() {
@@ -268,6 +269,13 @@ async function loadSearchableUsers() {
     }))
     .filter((s) => s.name);
   return toSearchable([...storedTeachers(), ...students]);
+}
+// Het zoekscherm en de leerlingenlijst van een les delen dezelfde aanvraag
+function requestSearchableUsers() {
+  usersRequest ??= loadSearchableUsers()
+    .then((users) => (searchableUsers = users))
+    .finally(() => (usersRequest = undefined));
+  return usersRequest;
 }
 function storedTeachers() {
   return Object.entries(JSON.parse(localStorage.getItem("teachers") || "{}")).map(
@@ -358,7 +366,7 @@ async function openSearch(text) {
   renderSearchResults();
   if (!loadUsers) return;
   try {
-    searchableUsers = await loadSearchableUsers();
+    await requestSearchableUsers();
   } catch (error) {
     console.error(error);
   }
@@ -1476,6 +1484,48 @@ function showsClusters(lesson, user) {
     (!user || storedTeachers().some((teacher) => teacher.code == user))
   );
 }
+// Knop met het aantal leerlingen, die uitklapt naar een lijst met klikbare namen
+function createStudentsDiv(codes) {
+  const div = document.createElement("div");
+  div.innerHTML = `<button class="pill studentsBtn" aria-expanded="false"><span id="icon">person</span> <span>${codes.length} ${codes.length == 1 ? "leerling" : "leerlingen"}</span> <span id="icon" class="arrow">keyboard_arrow_down</span></button><div class="studentList" hidden></div>`;
+  const button = div.querySelector("button");
+  const list = div.querySelector(".studentList");
+  button.addEventListener("click", async () => {
+    list.hidden = !list.hidden;
+    button.setAttribute("aria-expanded", String(!list.hidden));
+    if (list.hidden || list.childElementCount) return;
+    const message = document.createElement("p");
+    message.setAttribute("role", "status");
+    message.textContent = "Namen laden...";
+    list.append(message);
+    if (!searchableUsers) await requestSearchableUsers().catch(console.error);
+    const names = new Map(
+      (searchableUsers || [])
+        .filter((u) => u.type == "Leerling")
+        .map((u) => [u.code, u.name])
+    );
+    // Zonder naam blijft de leerling te kiezen op nummer
+    const students = codes
+      .map((code) => ({ code, name: names.get(code) }))
+      .sort((a, b) =>
+        (a.name || a.code).localeCompare(b.name || b.code, "nl")
+      );
+    if (students.some((s) => s.name)) message.remove();
+    else message.textContent = "De namen konden niet worden geladen.";
+    list.append(
+      ...students.map(({ code, name }) => {
+        const student = document.createElement("button");
+        student.textContent = name || code;
+        student.addEventListener("click", () => {
+          document.getElementById("info").close();
+          selectUser(code, name ? `${name} (${code})` : code);
+        });
+        return student;
+      })
+    );
+  });
+  return div;
+}
 async function showLessonInfo(lessonHTML, lesson) {
   const original = document.getElementById(lesson.appointmentInstance);
   original.classList.add("clicked");
@@ -1573,20 +1623,25 @@ async function showLessonInfo(lessonHTML, lesson) {
     hour: "numeric",
     minute: "2-digit",
   });
-  if (a.students) {
-    a.students = `<div><span class="pill"><span id="icon">person</span> ${a.students.join(", ")}</span></div>`;
-  } else {
-    a.students = "";
-  }
+  const content = document.querySelector("#info #content");
+  // Intussen kan de lesinfo van een andere les geopend zijn
+  if (content.querySelector(".les")?.id != lessonHTML.id + "div") return;
+  const addStudents = () => {
+    if (a.students?.length)
+      content
+        .querySelector(".dates")
+        .before(createStudentsDiv(a.students.map(String)));
+  };
   if (!document.startViewTransition || window.innerWidth > 500) {
-    document.querySelector("#info #content").innerHTML +=
-      `${a.students}<div class="les dates"><p class="createdDate">Aangemaakt: <b class="pill"><span id="icon">calendar_clock</span> ${createdDate}</b></p><p class="modifiedDate">Laatst aangepast: <b class="pill"><span id="icon">update</span> ${modifiedDate}</b></p>${lesson.creator}</div>`;
+    content.innerHTML +=
+      `<div class="les dates"><p class="createdDate">Aangemaakt: <b class="pill"><span id="icon">calendar_clock</span> ${createdDate}</b></p><p class="modifiedDate">Laatst aangepast: <b class="pill"><span id="icon">update</span> ${modifiedDate}</b></p>${lesson.creator}</div>`;
+    addStudents();
   } else {
-    document.startViewTransition(
-      () =>
-        (document.querySelector("#info #content").innerHTML +=
-          `${a.students}<div class="les dates"><p class="createdDate">Aangemaakt: <b class="pill"><span id="icon">calendar_clock</span> ${createdDate}</b></p><hr style="height: 0.75rem;"><p class="modifiedDate">Laatst aangepast: <b class="pill"><span id="icon">update</span> ${modifiedDate}</b></p>${lesson.creator}</div>`)
-    );
+    document.startViewTransition(() => {
+      content.innerHTML +=
+        `<div class="les dates"><p class="createdDate">Aangemaakt: <b class="pill"><span id="icon">calendar_clock</span> ${createdDate}</b></p><hr style="height: 0.75rem;"><p class="modifiedDate">Laatst aangepast: <b class="pill"><span id="icon">update</span> ${modifiedDate}</b></p>${lesson.creator}</div>`;
+      addStudents();
+    });
   }
 }
 document.querySelector(".addBtn").addEventListener("click", () => {

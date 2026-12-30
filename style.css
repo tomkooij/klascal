@@ -884,7 +884,8 @@ body:not(.otherUser) #ownSchedule {
   max-height: 50vh;
   overflow-y: auto;
 }
-#searchUsers .results button {
+#searchUsers .results button,
+.studentList button {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -899,9 +900,34 @@ body:not(.otherUser) #ownSchedule {
   background-color: var(--primary-foreground);
 }
 #searchUsers .results button:hover,
-#searchUsers .results button:focus-visible {
+#searchUsers .results button:focus-visible,
+.studentList button:hover,
+.studentList button:focus-visible {
   outline: 2px solid var(--primary-light);
   outline-offset: -2px;
+}
+.studentsBtn {
+  border: 0;
+  align-items: center;
+  font-family: inherit;
+}
+.studentsBtn .arrow {
+  transition: rotate 0.1s ease-in-out;
+}
+.studentsBtn[aria-expanded="true"] .arrow {
+  rotate: 180deg;
+}
+.studentList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 0.4rem;
+  padding: 2px;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+.studentList[hidden] {
+  display: none;
 }
 /* Eigen afspraken horen alleen bij het eigen rooster */
 .otherUser #addCustomAppointment {
