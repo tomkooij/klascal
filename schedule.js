@@ -1478,9 +1478,15 @@ if (!("BarcodeDetector" in window)) {
 // In het rooster van een leerling blijft het vak staan, want "3a" zegt daar niets over de les.
 function showsClusters(lesson, user) {
   return (
-    userType == "teacher" &&
     lesson.appointmentType != "custom" &&
     lesson.groups.length != 0 &&
+    isTeacherSchedule(user)
+  );
+}
+// Het eigen rooster van een docent of dat van een collega
+function isTeacherSchedule(user) {
+  return (
+    userType == "teacher" &&
     (!user || storedTeachers().some((teacher) => teacher.code == user))
   );
 }
@@ -1600,14 +1606,13 @@ async function showLessonInfo(lessonHTML, lesson) {
     lesson.appointmentInstance
   }&user=${encodeURIComponent(selectedUser || "~me")}&valid=true&start=${lesson.start}&end=${
     lesson.end
-  }&fields=created,modified,lastModified${
-    userType == "teacher" && !selectedUser ? `,students` : ""
-  }`;
-  const response = await fetch(url, {
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-    },
-  });
+  }&fields=created,modified,lastModified`;
+  const options = { headers: { Authorization: `Bearer ${accessToken}` } };
+  const withStudents = isTeacherSchedule(selectedUser);
+  let response = await fetch(withStudents ? `${url},students` : url, options);
+  // Mag je de leerlingen niet zien, toon dan wel de rest
+  if (withStudents && response.status == 403)
+    response = await fetch(url, options);
   const data = await response.json();
   if (!data.response.data[0]) return;
   const a = data.response.data[0];
