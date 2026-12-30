@@ -10,6 +10,17 @@ self.addEventListener("message", (event) => {
   }
 });
 
+// In de oude cache voor lettertypen kwamen door een fout ook roosters terecht
+self.addEventListener("activate", (event) => {
+  event.waitUntil(caches.delete(`${CACHE}-fonts`));
+});
+
+// Bewaar de namenlijst van leerlingen niet op het apparaat
+workbox.routing.registerRoute(
+  ({ url }) => url.searchParams.get("isStudent") === "true",
+  new workbox.strategies.NetworkOnly()
+);
+
 // Cache images using StaleWhileRevalidate strategy
 workbox.routing.registerRoute(
   ({ request }) => request.destination === "image",
@@ -20,9 +31,9 @@ workbox.routing.registerRoute(
 
 // Cache fonts using StaleWhileRevalidate strategy
 workbox.routing.registerRoute(
-  ({ request }) => request.destination === "font" || !/css2/.test(request.url),
+  ({ request }) => request.destination === "font" || /css2/.test(request.url),
   new workbox.strategies.StaleWhileRevalidate({
-    cacheName: `${CACHE}-fonts`,
+    cacheName: `${CACHE}-fonts-v2`,
   })
 );
 

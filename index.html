@@ -134,6 +134,23 @@
         </svg>
         <span>Draaien</span>
       </button>
+      <div id="scheduleChooser" hidden>
+        <select
+          id="teacherSelect"
+          title="Rooster van docent"
+          aria-label="Rooster van docent"
+          autocomplete="off"
+        ></select>
+        <button class="btn" id="ownSchedule">Eigen rooster</button>
+        <button
+          class="btn"
+          id="searchBtn"
+          title="Rooster zoeken"
+          aria-label="Rooster zoeken"
+        >
+          <span class="icon">search</span><span class="name">Zoeken</span>
+        </button>
+      </div>
       <div
         style="
           margin-left: auto;
@@ -374,6 +391,34 @@
             </div>
           </div>
         </div>
+      </dialog>
+      <dialog
+        id="searchUsers"
+        role="dialog"
+        aria-label="Rooster zoeken"
+        closedby="any"
+      >
+        <h2>Rooster zoeken</h2>
+        <div class="material-textfield">
+          <input
+            type="text"
+            placeholder=" "
+            aria-label="Naam of code"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <label>Naam of code</label>
+        </div>
+        <p class="message" role="status"></p>
+        <div class="results"></div>
+        <button
+          class="btn"
+          id="closeBtn"
+          commandfor="searchUsers"
+          command="close"
+        >
+          <span>Sluiten</span>
+        </button>
       </dialog>
       <dialog
         id="customAppointments"
@@ -1274,7 +1319,7 @@ const newWindow = window.open(targetOrigin);</code>
     />
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=add,arrow_back,arrow_back_ios_new,arrow_forward_ios,bar_chart,beach_access,block,calendar_clock,captive_portal,check,close,cruelty_free,deceased,delete,error,event,group,info,link,menu,more_horiz,notification_multiple,palette,person,qr_code_scanner,settings,snowflake,supervisor_account,temp_preferences_eco,update"
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=add,arrow_back,arrow_back_ios_new,arrow_forward_ios,bar_chart,beach_access,block,calendar_clock,captive_portal,check,close,cruelty_free,deceased,delete,error,event,group,info,keyboard_arrow_down,link,menu,more_horiz,notification_multiple,palette,person,qr_code_scanner,search,settings,snowflake,supervisor_account,temp_preferences_eco,update"
     />
     <!--Polyfill voor Invoker Commands -->
     <script type="module">
